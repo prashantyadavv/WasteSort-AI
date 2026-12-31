@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>WasteSort — AI Waste Segregation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+
+  <div class="scan-line" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-bracket">[</span>WASTESORT<span class="brand-bracket">]</span>
+    </div>
+    <div class="topbar-meta">
+      <span class="fps-pill" id="headerFps">FPS: --</span>
+      <div class="status" id="statusPill">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">checking backend…</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Smart Waste Segregation, powered by AI.</h1>
+      <p>Detect, track, and sort waste into the right bin using YOLOv8s — with simulated servo routing, live counters, and CSV export.</p>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="image" role="tab" aria-selected="true">01 — Image</button>
+      <button class="tab" data-tab="video" role="tab" aria-selected="false">02 — Video</button>
+      <button class="tab" data-tab="webcam" role="tab" aria-selected="false">03 — Webcam</button>
+    </nav>
+
+    <!-- IMAGE TAB -->
+    <section class="panel active" id="panel-image">
+      <div class="frame" id="imageDrop">
+        <div class="frame-corner tl"></div>
+        <div class="frame-corner tr"></div>
+        <div class="frame-corner bl"></div>
+        <div class="frame-corner br"></div>
+
+        <div class="frame-empty" id="imageEmptyState">
+          <p class="frame-empty-title">Drop a waste image here</p>
+          <p class="frame-empty-sub">or click to browse — JPG, PNG, WEBP</p>
+        </div>
+        <img id="imagePreview" class="frame-media" alt="" hidden />
+        <input type="file" id="imageInput" accept="image/*" hidden />
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="imageDetectBtn" disabled>Analyze waste</button>
+        <button class="btn ghost" id="imageResetBtn" disabled>Clear</button>
+        <span class="hint" id="imageHint"></span>
+      </div>
+
+      <div class="results" id="imageResults" hidden></div>
+    </section>
+
+    <!-- VIDEO TAB -->
+    <section class="panel" id="panel-video">
+      <div class="frame" id="videoDrop">
+        <div class="frame-corner tl"></div>
+        <div class="frame-corner tr"></div>
+        <div class="frame-corner bl"></div>
+        <div class="frame-corner br"></div>
+
+        <div class="frame-empty" id="videoEmptyState">
+          <p class="frame-empty-title">Drop a video here</p>
+          <p class="frame-empty-sub">or click to browse — MP4, MOV, AVI</p>
+        </div>
+        <video id="videoPreview" class="frame-media" muted controls hidden></video>
+        <input type="file" id="videoInput" accept="video/*" hidden />
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="videoDetectBtn" disabled>Process video</button>
+        <button class="btn ghost" id="videoResetBtn" disabled>Clear</button>
+        <span class="hint" id="videoHint"></span>
+      </div>
+
+      <div class="results" id="videoResults" hidden></div>
+    </section>
+
+    <!-- WEBCAM TAB -->
+    <section class="panel" id="panel-webcam">
+      <div class="frame" id="webcamFrame">
+        <div class="frame-corner tl"></div>
+        <div class="frame-corner tr"></div>
+        <div class="frame-corner bl"></div>
+        <div class="frame-corner br"></div>
+
+        <div class="live-badge" id="liveBadge" hidden>● LIVE</div>
+
+        <div class="frame-empty" id="webcamEmptyState">
+          <p class="frame-empty-title">Camera is off</p>
+          <p class="frame-empty-sub">start the feed to segregate waste live</p>
+        </div>
+        <video id="webcamVideo" autoplay playsinline muted class="webcam-video-offscreen"></video>
+        <canvas id="webcamCanvas" class="frame-media" hidden></canvas>
+      </div>
+
+      <div class="controls webcam-controls">
+        <button class="btn primary" id="webcamStartBtn">Start webcam</button>
+        <button class="btn ghost" id="webcamStopBtn" disabled>Stop</button>
+
+        <div class="threshold-control">
+          <label for="confidenceSlider">Conf: <strong id="confidenceValue">50%</strong></label>
+          <input type="range" id="confidenceSlider" class="confidence-slider" min="0.10" max="0.95" step="0.05" value="0.50" />
+        </div>
+
+        <span class="hint" id="webcamHint"></span>
+      </div>
+
+      <div class="results" id="webcamResults" hidden></div>
+
+      <!-- LIVE DASHBOARD -->
+      <section class="dashboard" aria-label="Waste Segregation Dashboard">
+        <div class="dash-card">
+          <div class="dash-header">
+            <span class="dash-title">Detected Objects</span>
+            <span class="dash-total">Total: <strong id="totalWasteCount">0</strong></span>
+          </div>
+          <div class="waste-counter" id="wasteCounterGrid">
+            <div class="waste-counter-item cat-paper">
+              <span class="waste-name">Paper</span>
+              <span class="waste-count" id="count-Paper">0</span>
+            </div>
+            <div class="waste-counter-item cat-plastic">
+              <span class="waste-name">Plastic</span>
+              <span class="waste-count" id="count-Plastic">0</span>
+            </div>
+            <div class="waste-counter-item cat-metal">
+              <span class="waste-name">Metal</span>
+              <span class="waste-count" id="count-Metal">0</span>
+            </div>
+            <div class="waste-counter-item cat-glass">
+              <span class="waste-name">Glass</span>
+              <span class="waste-count" id="count-Glass">0</span>
+            </div>
+            <div class="waste-counter-item cat-cardboard">
+              <span class="waste-name">Cardboard</span>
+              <span class="waste-count" id="count-Cardboard">0</span>
+            </div>
+            <div class="waste-counter-item cat-organic">
+              <span class="waste-name">Organic</span>
+              <span class="waste-count" id="count-Organic">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dash-card current-detection" id="currentDetectionCard">
+          <div class="dash-header">
+            <span class="dash-title">Current Detection</span>
+            <span class="servo-status">
+              <span class="servo-indicator" id="servoIndicator"></span>
+              <span id="servoStatusLabel">SIMULATION IDLE</span>
+            </span>
+          </div>
+
+          <div class="cd-body">
+            <div class="cd-row">
+              <span class="cd-label">Object</span>
+              <span class="cd-value" id="cdObject">—</span>
+            </div>
+            <div class="cd-row">
+              <span class="cd-label">Category</span>
+              <span class="cd-value" id="cdCategory">—</span>
+            </div>
+            <div class="cd-row">
+              <span class="cd-label">Confidence</span>
+              <span class="cd-value" id="cdConfidence">—</span>
+            </div>
+            <div class="cd-row">
+              <span class="cd-label">FPS</span>
+              <span class="cd-value" id="cdFps">—</span>
+            </div>
+            <div class="cd-bin-wrap">
+              <span class="cd-label">Destination Bin</span>
+              <div class="bin-badge" id="cdBin">Waiting for object…</div>
+            </div>
+            <div class="cd-servo" id="cdServoCommand">Servo: —</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SERVO LOG -->
+      <section class="dash-card servo-log-card">
+        <div class="dash-header">
+          <span class="dash-title">Servo Action Log (Simulation Mode)</span>
+          <span class="dash-total" id="servoLogCount">0 actions</span>
+        </div>
+        <div class="servo-log" id="servoLog">
+          <div class="servo-empty">No servo commands issued yet.</div>
+        </div>
+      </section>
+
+      <div class="controls dashboard-actions">
+        <button class="btn ghost" id="exportCsvBtn">Export CSV ↓</button>
+        <button class="btn ghost danger-hover" id="resetStatsBtn">Reset stats</button>
+        <span class="hint" id="dashboardHint"></span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>WasteSort · YOLOv8s · FastAPI · AI Waste Segregation</span>
+  </footer>
+
+<script src="script.js?v=4"></script>
+</body>
+</html>
